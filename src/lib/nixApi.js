@@ -102,9 +102,6 @@ export function makeApi(session) {
     // Premis (prompt) hanya untuk pemilik dan admin. Orang lain dapat null.
     storyPrompt: (id) => rpc("story_prompt", { p_story_id: id }),
 
-    // Admin saja: semua isi cerita (premis, arahan tiap bab, isi bab, log prompt, blacklist).
-    adminStoryFull: (id) => rpc("admin_story_full", { p_story_id: id }),
-
     createStory: async ({ uid, title, premise, format, isPublic }) => {
       const data = await call(rest(`stories?select=${STORY_COLS}`), {
         method: "POST",

@@ -261,7 +261,7 @@ function AdminPanel({ api }) {
                 {!s.is_public && <Tag className="bg-slate-300">PRIVAT</Tag>}
                 {s.is_hidden && <Tag className="bg-comic-red text-white">DISEMBUNYIKAN</Tag>}
               </div>
-              <Link to={`/admin/stories/${s.id}`} className="mt-1 block truncate font-comic-title text-sm underline">
+              <Link to={`/stories/${s.id}`} className="mt-1 block truncate font-comic-title text-sm underline">
                 {s.title}
               </Link>
               <p className="truncate font-comic-ui text-[10px] opacity-70">{FORMAT_LABEL[s.format]} · {fmtDate(s.created_at)}</p>
