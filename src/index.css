@@ -201,12 +201,14 @@ body {
 }
 /* Mode baca novel: spasi lebih lega, rata kiri (justify bikin celah kata lebar di HP). */
 /* Tampilan buku (BookView): kolom = satu layar, tiap halaman cerita mulai kolom baru. */
-.book-flow { column-fill: auto; }
+.book-flow { column-gap: 0; column-fill: auto; }
 .book-flow > article { height: 100%; }
-/* Paragraf utuh di satu layar: tidak boleh terpotong antar kolom (penyebab "kalimat kepotong"). */
-.book-flow p { break-inside: avoid-column; orphans: 2; widows: 2; }
+.book-flow .prose-story { break-before: column; break-inside: auto; }
+.book-flow .prose-story:first-of-type { break-before: auto; }
+/* Paragraf boleh terpotong antar kolom. avoid-column bikin kolom kosong di atas. */
+.book-flow p { orphans: 2; widows: 2; }
 
-.prose-story { line-height: 1.85; text-align: left; hyphens: manual; overflow-wrap: break-word; }
+.prose-story { line-height: 1.85; text-align: left; hyphens: auto; }
 .prose-story p { margin: 0 0 1.1em; text-indent: 1.5em; }
 .prose-story p:first-of-type { text-indent: 0; }
 .prose-story p:first-of-type::first-letter {
