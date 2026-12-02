@@ -89,7 +89,8 @@ export default function StoryDetailScreen({ session }) {
     );
   }
 
-  const synopsis = (s.summary || "").trim() || s.premise;
+  // Sinopsis dari AI (summary). Premis tidak ditampilkan ke user lain.
+  const synopsis = (s.summary || "").trim();
 
   return (
     <div className="space-y-5 px-4 pb-6 pt-4 font-comic-ui text-comic-ink dark:text-dark-fg">
@@ -118,9 +119,10 @@ export default function StoryDetailScreen({ session }) {
       <section className={`${CARD} space-y-2 p-4`} aria-labelledby="sinopsis-title">
         <h2 id="sinopsis-title" className="font-comic-title text-sm tracking-wider">SINOPSIS</h2>
         <p className="whitespace-pre-line text-sm leading-relaxed">{synopsis}</p>
-        {!s.summary && list.length === 0 && (
+        {!synopsis && list.length === 0 && (
           <p className="text-[11px] opacity-70">Sinopsis akan terisi otomatis setelah bab pertama ditulis.</p>
         )}
+        {canManage && <PromptBox api={api} storyId={s.id} />}
       </section>
 
       <section aria-labelledby="bab-title" className="space-y-2">
@@ -195,6 +197,19 @@ export default function StoryDetailScreen({ session }) {
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+// Prompt asli penulis. Hanya dirender untuk owner/admin; RLS + rpc juga membatasi di DB.
+function PromptBox({ api, storyId }) {
+  const prompt = useQuery(() => api.storyPrompt(storyId), [api, storyId]);
+  if (prompt.loading) return null;
+  if (!prompt.data) return null;
+  return (
+    <div className="space-y-1 bg-comic-cream p-3 comic-border-2 dark:bg-dark-bg">
+      <h3 className="font-comic-title text-xs tracking-wider">PROMPT PENULIS</h3>
+      <p className="whitespace-pre-line text-xs leading-relaxed">{prompt.data}</p>
     </div>
   );
 }

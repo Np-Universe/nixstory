@@ -113,7 +113,7 @@ export default function LibraryScreen({ session }) {
                 {FORMAT_LABEL[s.format]}
               </span>
               <h4 className="mt-1 truncate font-comic-title text-base leading-tight">{s.title}</h4>
-              <p className="line-clamp-2 text-[11px] opacity-75">{s.premise}</p>
+              <p className="line-clamp-2 text-[11px] opacity-75">{s.summary}</p>
             </div>
           </Link>
         ))}

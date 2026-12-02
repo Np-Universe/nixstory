@@ -17,7 +17,7 @@ export default function HomeScreen({ session }) {
   const list = data ?? [];
   const needle = q.trim().toLowerCase();
   const shown = needle
-    ? list.filter((s) => s.title.toLowerCase().includes(needle) || s.premise.toLowerCase().includes(needle))
+    ? list.filter((s) => s.title.toLowerCase().includes(needle) || (s.summary || "").toLowerCase().includes(needle))
     : list;
   const featured = list[0];
 
@@ -103,7 +103,7 @@ export default function HomeScreen({ session }) {
                   {FORMAT_LABEL[featured.format]}
                 </span>
                 <h2 className="line-clamp-2 font-comic-title text-xl leading-tight tracking-wide">{featured.title}</h2>
-                <p className="mt-1 line-clamp-2 text-[11px] text-comic-ink/85">{featured.premise}</p>
+                <p className="mt-1 line-clamp-2 text-[11px] text-comic-ink/85">{featured.summary}</p>
                 <span className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-comic-ink px-3 py-1 font-comic-title text-xs tracking-wider text-comic-yellow">
                   <span>BACA SEKARANG</span>
                   <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
@@ -146,7 +146,7 @@ export default function HomeScreen({ session }) {
                     <span className="opacity-70">{fmtDate(s.created_at)}</span>
                   </div>
                   <h4 className="line-clamp-2 font-comic-title text-base leading-tight tracking-wide">{s.title}</h4>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] opacity-75">{s.premise}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] opacity-75">{s.summary}</p>
                 </Link>
               ))}
             </div>
