@@ -13,8 +13,8 @@ android {
         applicationId "com.nixoverse.nixstory"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,6 +22,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Tanpa split ABI: app Capacitor ini tanpa kode native (.so), jadi satu APK jalan di semua arsitektur.
     signingConfigs {
         release {
             if (keystoreProps['storeFile']) {
