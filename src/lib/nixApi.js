@@ -188,7 +188,7 @@ export function makeApi(session) {
     },
 
     runStatus: async (runId) =>
-      (await select(`story_runs?id=eq.${runId}&select=status,error,current_page`))[0] ?? null,
+      (await select(`story_runs?id=eq.${runId}&select=status,error,current_page,progress,created_at`))[0] ?? null,
 
     profileNames: async () => {
       const rows = await select("profiles?select=id,username&limit=1000");

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, ChevronLeft, Globe, Lock, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, ChevronLeft, Globe, Lock, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { makeApi } from "../lib/nixApi";
 import { useQuery } from "../lib/useQuery";
 import { ComicButton, StoryCover } from "../components/comic";
 import { CARD, FORMAT_LABEL, fmtDate } from "../lib/ui";
+
+const TITLE_MAX = 120;
 
 // Halaman detail cerita: sinopsis (dinamis dari AI, fallback premis) + daftar Bab.
 // Tombol Bab membuka pembaca. Aksi owner (tulis bab, publish, hapus) ada di sini.
@@ -19,6 +21,8 @@ export default function StoryDetailScreen({ session }) {
   const pages = useQuery(() => api.pagesOf(id), [api, id]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(location.state?.startError ?? "");
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
 
   const s = story.data;
   const list = pages.data ?? [];
@@ -47,6 +51,31 @@ export default function StoryDetailScreen({ session }) {
     if (url) story.reload();
     else setError("Sampul AI belum bisa dibuat. Provider gambar belum tersedia.");
     setBusy(false);
+  }
+
+  function startEditTitle() {
+    setTitleDraft(s.title);
+    setEditingTitle(true);
+  }
+
+  // Judul baru harus tidak kosong. Penulis dan admin (lewat RLS stories_update) boleh mengubah.
+  async function saveTitle() {
+    const t = titleDraft.trim();
+    if (!t || t === s.title) {
+      setEditingTitle(false);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.updateStory(s.id, { title: t });
+      setEditingTitle(false);
+      story.reload();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function togglePublic() {
@@ -109,7 +138,35 @@ export default function StoryDetailScreen({ session }) {
           <span className="inline-block bg-comic-yellow px-2 py-0.5 text-[10px] font-bold text-comic-ink comic-border-2">
             {FORMAT_LABEL[s.format]}
           </span>
-          <h1 className="font-comic-title text-2xl leading-tight tracking-wide">{s.title}</h1>
+          {editingTitle ? (
+            <div className="space-y-1.5">
+              <input
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                maxLength={TITLE_MAX}
+                aria-label="Judul cerita"
+                className="w-full rounded-lg border-2 border-comic-ink bg-comic-cream p-2 font-comic-title text-lg text-comic-ink focus:outline-none dark:border-dark-fg dark:bg-dark-bg dark:text-dark-fg"
+              />
+              <div className="flex gap-2">
+                <ComicButton
+                  onClick={saveTitle}
+                  disabled={busy || !titleDraft.trim()}
+                  className="rounded-lg bg-comic-yellow px-2.5 py-1 font-comic-title text-xs tracking-wider text-comic-ink disabled:opacity-60"
+                >
+                  SIMPAN
+                </ComicButton>
+                <ComicButton
+                  onClick={() => setEditingTitle(false)}
+                  disabled={busy}
+                  className="rounded-lg bg-white px-2.5 py-1 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-card dark:text-dark-fg"
+                >
+                  BATAL
+                </ComicButton>
+              </div>
+            </div>
+          ) : (
+            <h1 className="font-comic-title text-2xl leading-tight tracking-wide">{s.title}</h1>
+          )}
           <p className="text-[11px] opacity-70">
             {s.is_public ? "Publik" : "Privat"} · {fmtDate(s.created_at)} · {list.length} Bab
           </p>
@@ -161,11 +218,20 @@ export default function StoryDetailScreen({ session }) {
               onClick={writeNext}
               disabled={busy}
               icon={busy ? Loader2 : Sparkles}
+              spin={busy}
               className="w-full rounded-xl bg-comic-red py-2.5 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
             >
               {busy ? "MEMPROSES..." : `TULIS BAB ${lastBab + 1}`}
             </ComicButton>
           )}
+          <ComicButton
+            onClick={editingTitle ? saveTitle : startEditTitle}
+            disabled={busy || editingTitle}
+            icon={Pencil}
+            className="w-full rounded-xl bg-white py-2 font-comic-title text-xs tracking-wider text-comic-ink disabled:opacity-60 dark:bg-dark-card dark:text-dark-fg"
+          >
+            UBAH JUDUL
+          </ComicButton>
           <ComicButton
             onClick={regenCover}
             disabled={busy}

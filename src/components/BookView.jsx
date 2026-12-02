@@ -91,7 +91,7 @@ export default function BookView({ children, contentKey, label = "BAB", startAt 
         <div
           ref={colRef}
           className="book-flow h-full"
-          style={{ width: "100%", columnWidth: vpW || undefined, columnGap: 0, columnFill: "auto" }}
+          style={{ width: "100%", columnWidth: vpW || undefined, columnGap: 0, columnFill: "auto", opacity: vpW ? 1 : 0 }}
         >
           {children}
         </div>

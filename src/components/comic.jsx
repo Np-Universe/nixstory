@@ -1,10 +1,10 @@
 import { Moon, Sun } from "lucide-react";
 
 // Tombol komik. Ikon dan label dipisah jadi dua elemen (AGENTS.md: jangan dobel simbol).
-export function ComicButton({ icon: Icon, children, className = "", type = "button", ...props }) {
+export function ComicButton({ icon: Icon, spin = false, children, className = "", type = "button", ...props }) {
   return (
     <button type={type} className={`comic-btn inline-flex items-center justify-center gap-2 ${className}`} {...props}>
-      {Icon ? <Icon className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" /> : null}
+      {Icon ? <Icon className={`h-4 w-4 shrink-0 ${spin ? "animate-spin" : ""}`} strokeWidth={2.5} aria-hidden="true" /> : null}
       <span>{children}</span>
     </button>
   );
