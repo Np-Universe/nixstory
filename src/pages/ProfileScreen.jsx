@@ -193,32 +193,6 @@ function Stat({ label, value, className }) {
   );
 }
 
-// Prompt cerita user lain. Dimuat saat dibuka (klik), bukan semua sekaligus.
-function AdminPrompt({ api, storyId }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState(null);
-  const [err, setErr] = useState("");
-  async function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (next && text === null) {
-      try {
-        setText((await api.storyPrompt(storyId)) ?? "");
-      } catch (e) {
-        setErr(e.message);
-      }
-    }
-  }
-  return (
-    <div className="mt-1 space-y-1">
-      <button type="button" onClick={toggle} className="font-comic-ui text-[10px] font-bold underline">
-        {open ? "SEMBUNYIKAN PROMPT" : "LIHAT PROMPT"}
-      </button>
-      {open && (err ? <p className="text-[10px] text-comic-red">{err}</p> : <p className="whitespace-pre-line text-[10px] leading-snug">{text}</p>)}
-    </div>
-  );
-}
-
 // Hanya dirender untuk role admin. Backend juga membatasi lewat RLS (stories_select, prompt_logs_admin_select).
 function AdminPanel({ api }) {
   const [showLogs, setShowLogs] = useState(true);
@@ -287,9 +261,10 @@ function AdminPanel({ api }) {
                 {!s.is_public && <Tag className="bg-slate-300">PRIVAT</Tag>}
                 {s.is_hidden && <Tag className="bg-comic-red text-white">DISEMBUNYIKAN</Tag>}
               </div>
-              <p className="mt-1 truncate font-comic-title text-sm">{s.title}</p>
+              <Link to={`/admin/stories/${s.id}`} className="mt-1 block truncate font-comic-title text-sm underline">
+                {s.title}
+              </Link>
               <p className="truncate font-comic-ui text-[10px] opacity-70">{FORMAT_LABEL[s.format]} · {fmtDate(s.created_at)}</p>
-              <AdminPrompt api={api} storyId={s.id} />
             </div>
             <div className="flex shrink-0 flex-col gap-1.5">
               <ComicButton
