@@ -199,32 +199,24 @@ body {
   animation: marquee 20s linear infinite;
   will-change: transform;
 }
-/* Mode baca novel: spasi lebih lega, rata kiri (justify bikin celah kata lebar di HP). */
-/* Tampilan buku (BookView): kolom = satu layar, tiap halaman cerita mulai kolom baru. */
-.book-flow { column-gap: 0; column-fill: auto; }
-.book-flow > article { height: 100%; }
-.book-flow .prose-story { break-before: column; break-inside: auto; }
-.book-flow .prose-story:first-of-type { break-before: auto; }
-/* Paragraf boleh terpotong antar kolom. avoid-column bikin kolom kosong di atas. */
-.book-flow p { orphans: 2; widows: 2; }
-
-.prose-story { line-height: 1.85; text-align: left; hyphens: auto; }
-.prose-story p { margin: 0 0 1.1em; text-indent: 1.5em; }
-.prose-story p:first-of-type { text-indent: 0; }
-.prose-story p:first-of-type::first-letter {
-  float: left;
-  font-family: "Bangers", cursive;
-  font-size: 3.2em;
-  line-height: 0.9;
-  padding: 0.08em 0.1em 0 0;
-  color: inherit;
+/* Mode baca novel: satu halaman = satu layar. Layar tampil dan layar ukur (BookView)
+   memakai kelas yang sama supaya hasil pengukuran pas dengan tampilan. flow-root menjaga
+   margin paragraf ikut terhitung di tinggi. */
+.page-box { display: flow-root; }
+.prose-story {
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  text-align: left;
+  hyphens: manual;
+  overflow-wrap: break-word;
 }
+.prose-story p { margin: 0 0 1em; text-indent: 1.5em; }
+.prose-story p:first-of-type { text-indent: 0; }
 .prose-story em { font-style: italic; }
 .prose-story blockquote { border-left: 4px solid currentColor; padding-left: 0.8em; opacity: 0.85; }
 
 /* Tema gelap di reader: ikuti palet app (bukan hard-coded). */
 .dark-theme .markdown-body strong { color: #facc15; }
-.dark-theme .prose-story p:first-of-type::first-letter { color: #38bdf8; }
 .dark-theme .markdown-body hr { border-top-color: rgba(248,250,252,.3); }
 
 

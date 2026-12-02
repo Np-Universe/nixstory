@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, Loader2, Pencil, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { makeApi } from "../lib/nixApi";
 import { useQuery } from "../lib/useQuery";
 import { ComicButton } from "../components/comic";
@@ -318,18 +316,14 @@ export default function ReaderScreen({ session }) {
         {current && (
           <BookView
             key={babNo}
-            contentKey={`${current.page_no}-${current.content.length}`}
+            content={current.content}
             label={`BAB ${babNo} DARI ${lastBab}`}
             startAt={location.state?.from === "prev" ? "end" : "start"}
             onPrev={babNo > 1 ? () => goBab(babNo - 1, "prev") : undefined}
             onEnd={babNo < lastBab ? () => goBab(babNo + 1) : undefined}
-          >
-            <article className="markdown-body">
-              <section data-bab={babNo} className="prose-story">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{current.content}</ReactMarkdown>
-              </section>
-            </article>
-          </BookView>
+            fontSize={prefs.size}
+            fontFamily={fontFamily}
+          />
         )}
       </div>
 
