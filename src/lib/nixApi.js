@@ -120,6 +120,12 @@ export function makeApi(session) {
 
     deleteStory: (id) => call(rest(`stories?id=eq.${id}`), { method: "DELETE", headers: headers(token) }),
 
+    // Batalkan generasi yang sedang berjalan (RPC cancel_run, hanya pemilik/admin).
+    cancelRun: (runId) => rpc("cancel_run", { p_run_id: runId }),
+
+    // Hapus bab terakhir. Ringkasan dan world_state kembali ke snapshot bab itu (RPC delete_last_page).
+    deleteLastPage: (storyId) => rpc("delete_last_page", { p_story_id: storyId }),
+
     pagesOf: (storyId) => select(`story_pages?story_id=eq.${storyId}&select=page_no,content,chapter_title&order=page_no`),
 
     // Cover AI. Gagal = null, sampul fallback tetap tampil.
