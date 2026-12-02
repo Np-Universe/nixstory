@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">NixStory</string>
-    <string name="title_activity_main">NixStory</string>
-    <string name="package_name">com.nixoverse.nixstory</string>
-    <string name="custom_url_scheme">com.nixoverse.nixstory</string>
-</resources>
