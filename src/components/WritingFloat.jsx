@@ -9,8 +9,9 @@ function elapsedText(iso, now) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-// Indikator mengambang "AI sedang menulis". Muncul di semua halaman kecuali layar baca
-// cerita yang sedang ditulis (di sana statusnya sudah ada di halaman).
+// Indikator mengambang "AI sedang menulis". Selalu fixed (tidak memakan ruang layout), jadi
+// teks cerita tidak pernah bergeser. Di layar baca cerita yang sedang ditulis, posisinya
+// pindah ke atas supaya tidak menutupi tombol aksi di bawah.
 export default function WritingFloat() {
   const { active, run, notice, cancel, dismissNotice } = useRun();
   const location = useLocation();
@@ -31,8 +32,14 @@ export default function WritingFloat() {
     return () => clearTimeout(t);
   }, [notice, dismissNotice]);
 
-  const onReaderOfActive = active && location.pathname.startsWith(`/stories/${active.storyId}/baca/`);
-  if (!active || onReaderOfActive) return <Notice notice={notice} onDismiss={dismissNotice} onOpen={(n) => navigate(`/stories/${n.storyId}/baca/${n.pageNo || 1}`)} />;
+  const onReaderOfActive = Boolean(active) && location.pathname.startsWith(`/stories/${active.storyId}/baca/`);
+  const pos = onReaderOfActive
+    ? "top-[calc(env(safe-area-inset-top)+68px)]"
+    : "bottom-[calc(74px+env(safe-area-inset-bottom))]";
+
+  if (!active) {
+    return <Notice pos={pos} notice={notice} onDismiss={dismissNotice} onOpen={(n) => navigate(`/stories/${n.storyId}/baca/${n.pageNo || 1}`)} />;
+  }
 
   const progress = Math.min(100, Math.max(0, Number(run?.progress) || 0));
   const openReader = () => navigate(`/stories/${active.storyId}/baca/${active.pageNo || 1}`);
@@ -47,7 +54,7 @@ export default function WritingFloat() {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom))] z-40 px-3 pb-2">
+    <div className={`pointer-events-none fixed inset-x-0 z-40 px-3 ${pos}`}>
       <div className="pointer-events-auto mx-auto flex max-w-prose items-center gap-3 rounded-2xl border-[3px] border-comic-ink bg-white p-2.5 font-comic-ui text-comic-ink comic-shadow dark:border-dark-fg dark:bg-dark-card dark:text-dark-fg">
         <button type="button" onClick={openReader} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <Loader2 className="h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
@@ -60,7 +67,14 @@ export default function WritingFloat() {
             </span>
           </span>
         </button>
-        <div className="h-2 w-16 shrink-0 overflow-hidden rounded-full border-2 border-comic-ink bg-comic-cream dark:bg-dark-bg">
+        <div
+          role="progressbar"
+          aria-label="Progres menulis"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          className="h-2 w-16 shrink-0 overflow-hidden rounded-full border-2 border-comic-ink bg-comic-cream dark:bg-dark-bg"
+        >
           <div className="h-full bg-comic-red transition-[width] duration-500" style={{ width: `${progress}%` }} />
         </div>
         <button
@@ -78,11 +92,11 @@ export default function WritingFloat() {
 }
 
 // Toast hasil generasi (selesai / gagal).
-function Notice({ notice, onDismiss, onOpen }) {
+function Notice({ pos, notice, onDismiss, onOpen }) {
   if (!notice) return null;
   const done = notice.kind === "done";
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom))] z-40 px-3 pb-2">
+    <div className={`pointer-events-none fixed inset-x-0 z-40 px-3 ${pos}`}>
       <div className="pointer-events-auto mx-auto flex max-w-prose items-center gap-2.5 rounded-2xl border-[3px] border-comic-ink bg-white p-2.5 font-comic-ui text-comic-ink comic-shadow dark:border-dark-fg dark:bg-dark-card dark:text-dark-fg">
         {done ? (
           <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" aria-hidden="true" />
@@ -93,9 +107,7 @@ function Notice({ notice, onDismiss, onOpen }) {
           <span className="block truncate font-comic-title text-xs tracking-wider">
             {done ? `BAB ${notice.pageNo ?? ""} SELESAI` : "GENERASI GAGAL"}
           </span>
-          <span className="mt-0.5 block truncate text-[10px] font-bold opacity-70">
-            {done ? notice.title : notice.message}
-          </span>
+          <span className="mt-0.5 block truncate text-[10px] font-bold opacity-70">{done ? notice.title : notice.message}</span>
         </span>
         {done && (
           <button

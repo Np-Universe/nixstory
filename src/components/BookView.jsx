@@ -75,8 +75,15 @@ export default function BookView({ content = "", label = "BAB", startAt = "start
   useLayoutEffect(() => {
     const vp = vpRef.current;
     if (!vp) return undefined;
+    // Lebar berubah = pagination ulang. Tinggi hanya boleh naik: keyboard (Android) memperkecil
+    // viewport saat user mengetik di sheet, dan itu tidak boleh mengubah jumlah halaman.
     const update = () =>
-      setBox((b) => (b.w === vp.clientWidth && b.h === vp.clientHeight ? b : { w: vp.clientWidth, h: vp.clientHeight }));
+      setBox((b) => {
+        const w = vp.clientWidth;
+        const h = vp.clientHeight;
+        if (w !== b.w) return { w, h };
+        return h > b.h ? { w, h } : b;
+      });
     update();
     const ro = new ResizeObserver(update);
     ro.observe(vp);

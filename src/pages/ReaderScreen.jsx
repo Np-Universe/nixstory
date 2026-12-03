@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ChevronLeft, Loader2, Pencil, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
+import { ChevronLeft, Pencil, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
 import { makeApi } from "../lib/nixApi";
 import { useQuery } from "../lib/useQuery";
 import { useDraft } from "../lib/draft";
@@ -11,12 +11,6 @@ import BottomSheet from "../components/BottomSheet";
 
 const READ_KEY = "nix_read_prefs";
 
-// Waktu berjalan "m:ss" sejak run dibuat.
-function elapsedText(iso, now) {
-  if (!iso) return "0:00";
-  const sec = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000));
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-}
 const PAPER = {
   cream: { bg: "#FFF8E7", fg: "#1A1A1A", label: "Krem" },
   white: { bg: "#FFFFFF", fg: "#111111", label: "Putih" },
@@ -47,7 +41,7 @@ export default function ReaderScreen({ session }) {
 
   const story = useQuery(() => api.storyById(id), [api, id]);
   const pages = useQuery(() => api.pagesOf(id), [api, id]);
-  const { active, run, doneTick, start, cancel } = useRun();
+  const { active, doneTick, start, cancel } = useRun();
   const { reload: reloadPages } = pages;
 
   const [actionError, setActionError] = useState(location.state?.startError ?? "");
@@ -58,10 +52,7 @@ export default function ReaderScreen({ session }) {
   const [sheet, setSheet] = useState(null); // "revise" | "direct" | "delete" | null
   const [dirNext, setDirNext, clearDirNext] = useDraft(`dir-next:${id}`, "");
   const [dirRevise, setDirRevise, clearDirRevise] = useDraft(`dir-revise:${id}`, "");
-  const [now, setNow] = useState(() => Date.now());
-
   const generating = Boolean(active && active.storyId === id);
-  const progress = Math.min(100, Math.max(0, Number(run?.progress) || 0));
 
   const isDark = document.documentElement.classList.contains("dark-theme");
   const paperKey = prefs.paper ?? (isDark ? "dark" : "cream");
@@ -83,13 +74,6 @@ export default function ReaderScreen({ session }) {
       reloadPages();
     }
   }, [doneTick, reloadPages]);
-
-  // Timer tampilan saja, berjalan selama menulis di cerita ini.
-  useEffect(() => {
-    if (!generating) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [generating]);
 
   const s = story.data;
   const list = pages.data ?? [];
@@ -267,40 +251,19 @@ export default function ReaderScreen({ session }) {
         </div>
       )}
 
+      {actionError && (
+        <p
+          role="alert"
+          className="pointer-events-auto fixed inset-x-3 top-[calc(env(safe-area-inset-top)+68px)] z-40 mx-auto max-w-prose bg-comic-red px-3 py-2 font-comic-ui text-xs font-bold text-white comic-border-2"
+        >
+          {actionError}
+        </p>
+      )}
+
       <div className="mx-auto flex min-h-0 w-full max-w-prose flex-1 flex-col px-5 pb-2 pt-4" style={{ fontSize: prefs.size }}>
         {!current && !generating && (
           <p className="font-comic-ui text-sm font-bold opacity-70">
             Bab {babNo} belum ada. Kembali ke detail untuk melihat daftar bab.
-          </p>
-        )}
-
-        {generating && (
-          <div className="mb-3 space-y-2 rounded-2xl border-[3px] border-comic-ink bg-white p-3 font-comic-ui text-comic-ink dark:bg-dark-card dark:text-dark-fg">
-            <div className="flex items-start gap-3">
-              <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="font-comic-title text-sm tracking-wider">AI SEDANG MENULIS...</p>
-                <p className="text-[11px] opacity-70">
-                  {run?.current_page ? `Bab ${run.current_page}` : "Menyiapkan bab"} · {elapsedText(run?.created_at, now)} · {progress}%
-                </p>
-              </div>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Progres menulis"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress}
-              className="h-2.5 w-full overflow-hidden border-2 border-comic-ink bg-comic-cream dark:bg-dark-bg"
-            >
-              <div className="h-full bg-comic-red transition-[width] duration-500" style={{ width: `${progress}%` }} />
-            </div>
-          </div>
-        )}
-
-        {actionError && (
-          <p role="alert" className="mb-3 bg-comic-red px-3 py-2 font-comic-ui text-xs font-bold text-white comic-border-2">
-            {actionError}
           </p>
         )}
 
