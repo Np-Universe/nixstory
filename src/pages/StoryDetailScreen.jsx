@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, ChevronLeft, Globe, Lock, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { makeApi } from "../lib/nixApi";
 import { useQuery } from "../lib/useQuery";
+import { useDraft } from "../lib/draft";
+import { useRun } from "../lib/runContext";
 import { ComicButton, StoryCover } from "../components/comic";
 import { CARD, FORMAT_LABEL, fmtDate } from "../lib/ui";
 
@@ -19,10 +21,22 @@ export default function StoryDetailScreen({ session }) {
 
   const story = useQuery(() => api.storyById(id), [api, id]);
   const pages = useQuery(() => api.pagesOf(id), [api, id]);
+  const { start, doneTick } = useRun();
+  const { reload: reloadPages } = pages;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(location.state?.startError ?? "");
   const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
+  const [titleDraft, setTitleDraft, clearTitleDraft] = useDraft(`title:${id}`, "");
+
+  // Bab baru selesai (dari provider): muat ulang daftar bab.
+  const seenDone = useRef(doneTick);
+  useEffect(() => {
+    if (doneTick !== seenDone.current) {
+      seenDone.current = doneTick;
+      reloadPages();
+      story.reload();
+    }
+  }, [doneTick, reloadPages, story]);
 
   const s = story.data;
   const list = pages.data ?? [];
@@ -33,11 +47,9 @@ export default function StoryDetailScreen({ session }) {
   async function writeNext() {
     setBusy(true);
     setError("");
-    const uuid = crypto.randomUUID();
     try {
-      await api.startRun(s, { uuid, mode: "next" });
-      // Pembaca memantau run ini sampai bab baru selesai.
-      navigate(`/stories/${s.id}/baca/${lastBab + 1}`, { state: { runId: uuid } });
+      await start(s, { mode: "next", landAt: lastBab + 1 });
+      navigate(`/stories/${s.id}/baca/${lastBab + 1}`);
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -54,7 +66,8 @@ export default function StoryDetailScreen({ session }) {
   }
 
   function startEditTitle() {
-    setTitleDraft(s.title);
+    // Lanjutkan draft yang belum tersimpan; kalau kosong, mulai dari judul sekarang.
+    if (!titleDraft.trim()) setTitleDraft(s.title);
     setEditingTitle(true);
   }
 
@@ -62,6 +75,7 @@ export default function StoryDetailScreen({ session }) {
   async function saveTitle() {
     const t = titleDraft.trim();
     if (!t || t === s.title) {
+      clearTitleDraft();
       setEditingTitle(false);
       return;
     }
@@ -69,6 +83,7 @@ export default function StoryDetailScreen({ session }) {
     setError("");
     try {
       await api.updateStory(s.id, { title: t });
+      clearTitleDraft();
       setEditingTitle(false);
       story.reload();
     } catch (e) {

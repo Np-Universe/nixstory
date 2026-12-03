@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, Loader2, Pencil, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
 import { makeApi } from "../lib/nixApi";
 import { useQuery } from "../lib/useQuery";
+import { useDraft } from "../lib/draft";
+import { useRun } from "../lib/runContext";
 import { ComicButton } from "../components/comic";
 import BookView from "../components/BookView";
+import BottomSheet from "../components/BottomSheet";
 
-const POLL_MS = 2000;
 const READ_KEY = "nix_read_prefs";
 
 // Waktu berjalan "m:ss" sejak run dibuat.
@@ -35,6 +37,7 @@ function loadPrefs() {
 }
 
 // Pembaca: satu bab per layar. Route /stories/:id/baca/:no.
+// Generasi berjalan lewat RunProvider (floating indicator), jadi pindah halaman aman.
 export default function ReaderScreen({ session }) {
   const { id, no } = useParams();
   const location = useLocation();
@@ -44,17 +47,20 @@ export default function ReaderScreen({ session }) {
 
   const story = useQuery(() => api.storyById(id), [api, id]);
   const pages = useQuery(() => api.pagesOf(id), [api, id]);
+  const { active, run, doneTick, start, cancel } = useRun();
+  const { reload: reloadPages } = pages;
 
-  const [runId, setRunId] = useState(location.state?.runId ?? null);
-  const [run, setRun] = useState(null);
   const [actionError, setActionError] = useState(location.state?.startError ?? "");
+  const [sheetError, setSheetError] = useState("");
   const [busy, setBusy] = useState(false);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [showSettings, setShowSettings] = useState(false);
-  const [direction, setDirection] = useState("");
-  const [revising, setRevising] = useState(null);
-  const { reload: reloadPages } = pages;
+  const [sheet, setSheet] = useState(null); // "revise" | "direct" | "delete" | null
+  const [dirNext, setDirNext, clearDirNext] = useDraft(`dir-next:${id}`, "");
+  const [dirRevise, setDirRevise, clearDirRevise] = useDraft(`dir-revise:${id}`, "");
   const [now, setNow] = useState(() => Date.now());
+
+  const generating = Boolean(active && active.storyId === id);
   const progress = Math.min(100, Math.max(0, Number(run?.progress) || 0));
 
   const isDark = document.documentElement.classList.contains("dark-theme");
@@ -69,75 +75,54 @@ export default function ReaderScreen({ session }) {
       return next;
     });
 
-  // Polling status run. Berhenti saat done/error atau saat layar ditinggalkan.
+  // Bab baru selesai (dari provider): muat ulang daftar bab.
+  const seenDone = useRef(doneTick);
   useEffect(() => {
-    if (!runId) return undefined;
-    let alive = true;
-    const tick = async () => {
-      try {
-        const r = await api.runStatus(runId);
-        if (!alive || !r) return;
-        setRun(r);
-        if (r.status === "done") {
-          setRunId(null);
-          reloadPages();
-        } else if (r.status === "error") {
-          setRunId(null);
-          setActionError(r.error || "Generasi gagal.");
-          reloadPages();
-        }
-      } catch (e) {
-        if (alive) setActionError(e.message);
-      }
-    };
-    tick();
-    const timer = setInterval(tick, POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [api, runId, reloadPages]);
+    if (doneTick !== seenDone.current) {
+      seenDone.current = doneTick;
+      reloadPages();
+    }
+  }, [doneTick, reloadPages]);
 
-  // Timer tampilan saja, berjalan selama menulis.
+  // Timer tampilan saja, berjalan selama menulis di cerita ini.
   useEffect(() => {
-    if (!runId) return undefined;
+    if (!generating) return undefined;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [runId]);
+  }, [generating]);
 
   const s = story.data;
   const list = pages.data ?? [];
   const isOwner = s && s.user_id === session.user.id;
-  const generating = Boolean(runId);
   const lastBab = list.length ? list[list.length - 1].page_no : 0;
   const current = list.find((p) => p.page_no === babNo) ?? null;
+
+  function openSheet(name) {
+    setSheetError("");
+    setSheet(name);
+  }
 
   // Mode: "next" (bab berikutnya), "revise" (tulis ulang bab terakhir), arahan opsional.
   async function startWrite({ mode, dir = null }) {
     setBusy(true);
     setActionError("");
-    const uuid = crypto.randomUUID();
+    setSheetError("");
     try {
-      await api.startRun(s, { uuid, mode, pageNo: mode === "revise" ? lastBab : null, direction: dir });
-      setRun(null);
-      setRunId(uuid);
-      setDirection("");
-      setRevising(null);
+      await start(s, { mode, pageNo: mode === "revise" ? lastBab : null, direction: dir });
+      if (dir) (mode === "revise" ? clearDirRevise : clearDirNext)();
+      setSheet(null);
     } catch (e) {
-      setActionError(e.message);
+      if (sheet) setSheetError(e.message);
+      else setActionError(e.message);
     } finally {
       setBusy(false);
     }
   }
 
-  // Batal: backend berhenti di tahap berikutnya dan tidak menyimpan halaman.
   async function cancelWrite() {
     setBusy(true);
     try {
-      await api.cancelRun(runId);
-      setRunId(null);
-      setRun(null);
-      reloadPages();
+      await cancel();
     } catch (e) {
       setActionError(e.message);
     } finally {
@@ -145,27 +130,27 @@ export default function ReaderScreen({ session }) {
     }
   }
 
-  // Hapus bab terakhir. Tidak bisa dibatalkan, jadi wajib konfirmasi.
+  // Hapus bab terakhir. Tidak bisa dibatalkan, jadi lewat sheet konfirmasi.
   async function deleteLastPage() {
-    if (!window.confirm(`Hapus BAB ${lastBab}? Isi bab ini hilang dan tidak bisa dikembalikan.`)) return;
     setBusy(true);
-    setActionError("");
+    setSheetError("");
     try {
       await api.deleteLastPage(id);
       const target = Math.max(1, lastBab - 1);
       reloadPages();
+      setSheet(null);
       if (babNo > target) navigate(`/stories/${id}/baca/${target}`, { replace: true });
     } catch (e) {
-      setActionError(e.message);
+      setSheetError(e.message);
     } finally {
       setBusy(false);
     }
   }
 
-  function directNext() {
-    const d = direction.trim();
+  function submitDirect() {
+    const d = dirNext.trim();
     if (!d) {
-      setActionError("Tulis arahan cerita dulu.");
+      setSheetError("Tulis arahan cerita dulu.");
       return;
     }
     startWrite({ mode: "next", dir: d });
@@ -190,6 +175,12 @@ export default function ReaderScreen({ session }) {
       </div>
     );
   }
+
+  const sheetTitle = {
+    revise: `REVISI BAB ${lastBab}`,
+    direct: "ARAHAN UNTUK BAB BERIKUT",
+    delete: `HAPUS BAB ${lastBab}`,
+  };
 
   return (
     <div className="flex h-[calc(100dvh-74px)] flex-col" style={{ background: paper.bg, color: paper.fg, fontFamily }}>
@@ -329,91 +320,133 @@ export default function ReaderScreen({ session }) {
 
       {isOwner && (
         <div className="shrink-0 border-t-[3px] border-comic-ink bg-white p-3 font-comic-ui text-comic-ink dark:bg-dark-card dark:text-dark-fg">
-          {revising === null ? (
-            <div className="mx-auto grid max-w-prose grid-cols-2 gap-2">
+          <div className="mx-auto grid max-w-prose grid-cols-2 gap-2">
+            <ComicButton
+              onClick={() => openSheet("revise")}
+              disabled={busy || generating || lastBab === 0}
+              icon={Pencil}
+              className="rounded-xl bg-comic-cyan py-2.5 font-comic-title text-xs tracking-wider text-comic-ink"
+            >
+              REVISI
+            </ComicButton>
+            <ComicButton
+              onClick={() => openSheet("direct")}
+              disabled={busy || generating}
+              icon={Wand2}
+              className="rounded-xl bg-comic-yellow py-2.5 font-comic-title text-xs tracking-wider text-comic-ink"
+            >
+              ARAHKAN
+            </ComicButton>
+            {generating ? (
               <ComicButton
-                onClick={() => setRevising("revise")}
-                disabled={busy || generating || lastBab === 0}
-                icon={Pencil}
-                className="rounded-xl bg-comic-cyan py-2.5 font-comic-title text-xs tracking-wider text-comic-ink"
+                onClick={cancelWrite}
+                disabled={busy}
+                icon={X}
+                className="rounded-xl bg-white py-2.5 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-card dark:text-dark-fg"
               >
-                REVISI
+                BATAL
               </ComicButton>
+            ) : (
               <ComicButton
-                onClick={() => setRevising("direct")}
-                disabled={busy || generating}
-                icon={Wand2}
-                className="rounded-xl bg-comic-yellow py-2.5 font-comic-title text-xs tracking-wider text-comic-ink"
+                onClick={() => startWrite({ mode: "next" })}
+                disabled={busy}
+                icon={Sparkles}
+                className="rounded-xl bg-comic-red py-2.5 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
               >
-                ARAHKAN
+                {`TULIS ${lastBab + 1}`}
               </ComicButton>
-              {generating ? (
-                <ComicButton
-                  onClick={cancelWrite}
-                  icon={X}
-                  className="rounded-xl bg-white py-2.5 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-card dark:text-dark-fg"
-                >
-                  BATAL
-                </ComicButton>
-              ) : (
-                <ComicButton
-                  onClick={() => startWrite({ mode: "next" })}
-                  disabled={busy}
-                  icon={Sparkles}
-                  className="rounded-xl bg-comic-red py-2.5 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
-                >
-                  {`TULIS ${lastBab + 1}`}
-                </ComicButton>
-              )}
-              <ComicButton
-                onClick={deleteLastPage}
-                disabled={busy || generating || lastBab === 0}
-                icon={Trash2}
-                className="rounded-xl bg-white py-2.5 font-comic-title text-xs tracking-wider text-comic-ink disabled:opacity-60 dark:bg-dark-card dark:text-dark-fg"
-              >
-                HAPUS
-              </ComicButton>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-prose space-y-2">
-              <label htmlFor="story-direction" className="block font-comic-title text-xs tracking-wider">
-                {revising === "revise" ? `REVISI BAB ${lastBab} (OPSIONAL)` : "ARAHAN UNTUK BAB BERIKUT"}
-              </label>
-              <textarea
-                id="story-direction"
-                rows={2}
-                value={direction}
-                onChange={(e) => setDirection(e.target.value)}
-                placeholder={
-                  revising === "revise"
-                    ? "Contoh: buat lebih tegang, tokohnya jangan mati"
-                    : "Contoh: tokoh utama bertemu kapten kapal di pelabuhan"
-                }
-                className="w-full resize-none rounded-xl border-2 border-comic-ink bg-comic-cream p-2 text-xs text-comic-ink focus:outline-none"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <ComicButton
-                  onClick={() => {
-                    setRevising(null);
-                    setDirection("");
-                  }}
-                  className="rounded-xl bg-white py-2 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-card dark:text-dark-fg"
-                >
-                  BATAL
-                </ComicButton>
-                <ComicButton
-                  onClick={revising === "revise" ? () => startWrite({ mode: "revise", dir: direction.trim() || null }) : directNext}
-                  disabled={busy || generating}
-                  icon={revising === "revise" ? Pencil : Wand2}
-                  className="rounded-xl bg-comic-red py-2 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
-                >
-                  {revising === "revise" ? "TULIS ULANG" : "LANJUTKAN"}
-                </ComicButton>
-              </div>
-            </div>
-          )}
+            )}
+            <ComicButton
+              onClick={() => openSheet("delete")}
+              disabled={busy || generating || lastBab === 0}
+              icon={Trash2}
+              className="rounded-xl bg-white py-2.5 font-comic-title text-xs tracking-wider text-comic-ink disabled:opacity-60 dark:bg-dark-card dark:text-dark-fg"
+            >
+              HAPUS
+            </ComicButton>
+          </div>
         </div>
       )}
+
+      <BottomSheet open={sheet === "revise"} title={sheetTitle.revise} onClose={() => setSheet(null)}>
+        <div className="space-y-3">
+          <label htmlFor="sheet-revise" className="block text-xs font-bold opacity-80">
+            Arahan perubahan (opsional). Isi tersimpan otomatis sampai dikirim.
+          </label>
+          <textarea
+            id="sheet-revise"
+            rows={3}
+            value={dirRevise}
+            onChange={(e) => setDirRevise(e.target.value)}
+            placeholder="Contoh: buat lebih tegang, tokohnya jangan mati"
+            className="w-full resize-none rounded-xl border-2 border-comic-ink bg-comic-cream p-2 text-xs text-comic-ink focus:outline-none dark:border-dark-fg dark:bg-dark-bg dark:text-dark-fg"
+          />
+          {sheetError && <p role="alert" className="bg-comic-red px-3 py-2 text-xs font-bold text-white">{sheetError}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <ComicButton onClick={() => setSheet(null)} className="rounded-xl bg-white py-2 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-bg dark:text-dark-fg">
+              BATAL
+            </ComicButton>
+            <ComicButton
+              onClick={() => startWrite({ mode: "revise", dir: dirRevise.trim() || null })}
+              disabled={busy}
+              icon={Pencil}
+              className="rounded-xl bg-comic-red py-2 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
+            >
+              TULIS ULANG
+            </ComicButton>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet open={sheet === "direct"} title={sheetTitle.direct} onClose={() => setSheet(null)}>
+        <div className="space-y-3">
+          <label htmlFor="sheet-direct" className="block text-xs font-bold opacity-80">
+            Arahan untuk bab {lastBab + 1}. Isi tersimpan otomatis sampai dikirim.
+          </label>
+          <textarea
+            id="sheet-direct"
+            rows={3}
+            value={dirNext}
+            onChange={(e) => setDirNext(e.target.value)}
+            placeholder="Contoh: tokoh utama bertemu kapten kapal di pelabuhan"
+            className="w-full resize-none rounded-xl border-2 border-comic-ink bg-comic-cream p-2 text-xs text-comic-ink focus:outline-none dark:border-dark-fg dark:bg-dark-bg dark:text-dark-fg"
+          />
+          {sheetError && <p role="alert" className="bg-comic-red px-3 py-2 text-xs font-bold text-white">{sheetError}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <ComicButton onClick={() => setSheet(null)} className="rounded-xl bg-white py-2 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-bg dark:text-dark-fg">
+              BATAL
+            </ComicButton>
+            <ComicButton
+              onClick={submitDirect}
+              disabled={busy}
+              icon={Wand2}
+              className="rounded-xl bg-comic-red py-2 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
+            >
+              LANJUTKAN
+            </ComicButton>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet open={sheet === "delete"} title={sheetTitle.delete} onClose={() => setSheet(null)}>
+        <div className="space-y-3">
+          <p className="text-xs font-bold">Isi bab ini hilang dan tidak bisa dikembalikan. Ringkasan cerita ikut kembali ke bab sebelumnya.</p>
+          {sheetError && <p role="alert" className="bg-comic-red px-3 py-2 text-xs font-bold text-white">{sheetError}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <ComicButton onClick={() => setSheet(null)} className="rounded-xl bg-white py-2 font-comic-title text-xs tracking-wider text-comic-ink dark:bg-dark-bg dark:text-dark-fg">
+              BATAL
+            </ComicButton>
+            <ComicButton
+              onClick={deleteLastPage}
+              disabled={busy}
+              icon={Trash2}
+              className="rounded-xl bg-comic-red py-2 font-comic-title text-xs tracking-wider text-white disabled:opacity-60"
+            >
+              HAPUS
+            </ComicButton>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import ProfileScreen from "./pages/ProfileScreen";
 import ReaderScreen from "./pages/ReaderScreen";
 import StoryDetailScreen from "./pages/StoryDetailScreen";
 import ComicShell from "./components/ComicShell";
+import { RunProvider } from "./lib/run";
 import { loadSession, saveSession, clearSession } from "./lib/nixApi";
 
 export default function App() {
@@ -23,18 +24,20 @@ export default function App() {
   };
 
   return (
-    <BrowserRouter>
-      <ComicShell>
-        <Routes>
-          <Route path="/" element={<HomeScreen session={session} />} />
-          <Route path="/create" element={<CreateScreen session={session} />} />
-          <Route path="/library" element={<LibraryScreen session={session} />} />
-          <Route path="/profile" element={<ProfileScreen session={session} onLogout={logout} />} />
-          <Route path="/stories/:id" element={<StoryDetailScreen session={session} />} />
-          <Route path="/stories/:id/baca/:no" element={<ReaderScreen session={session} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </ComicShell>
-    </BrowserRouter>
+    <RunProvider session={session}>
+      <BrowserRouter>
+        <ComicShell>
+          <Routes>
+            <Route path="/" element={<HomeScreen session={session} />} />
+            <Route path="/create" element={<CreateScreen session={session} />} />
+            <Route path="/library" element={<LibraryScreen session={session} />} />
+            <Route path="/profile" element={<ProfileScreen session={session} onLogout={logout} />} />
+            <Route path="/stories/:id" element={<StoryDetailScreen session={session} />} />
+            <Route path="/stories/:id/baca/:no" element={<ReaderScreen session={session} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ComicShell>
+      </BrowserRouter>
+    </RunProvider>
   );
 }
