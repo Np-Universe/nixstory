@@ -86,11 +86,11 @@ export function makeApi(session) {
         body: JSON.stringify({ username, password }),
       }),
 
-    stories: ({ scope, format, uid }) => {
+    stories: ({ scope, format, uid, limit = 100 }) => {
       const f = [
         `select=${STORY_COLS}`,
         "order=created_at.desc",
-        "limit=100",
+        `limit=${limit}`,
         scope === "mine" ? `user_id=eq.${uid}` : scope === "all" ? null : "is_public=eq.true",
         format ? `format=eq.${format}` : null,
       ].filter(Boolean);
@@ -165,10 +165,10 @@ export function makeApi(session) {
 
     // Generasi halaman dijalankan edge function `nixstory-ai`. Hasilnya ditulis ke story_pages.
     // mode: "next" (halaman berikutnya), "revise" (tulis ulang pageNo), dengan arahan opsional.
-    startRun: async (story, { uuid, mode = "next", pageNo = null, direction = null }) => {
+    startRun: async (story, { uuid, mode = "next", pageNo = null, direction = null, selection = null, content = null }) => {
       const pages = await select(`story_pages?story_id=eq.${story.id}&select=page_no,content&order=page_no`);
       const premise = (await rpc("story_prompt", { p_story_id: story.id })) ?? "";
-      const targetPageNo = mode === "revise" ? pageNo : pages.length + 1;
+      const targetPageNo = ["revise", "revise_span", "manual"].includes(mode) && pageNo ? pageNo : pages.length + 1;
       await call(`${SUPA_URL}/functions/v1/nixstory-ai`, {
         method: "POST",
         headers: fnHeaders(token),
@@ -186,6 +186,8 @@ export function makeApi(session) {
           is_adult: false,
           pages,
           direction: direction || null,
+          selection: selection || null,
+          content: content ?? null,
           target_page_no: targetPageNo,
           total_pages: 1,
         }),
@@ -202,5 +204,25 @@ export function makeApi(session) {
     },
 
     adminPrompts: () => select("prompt_logs?select=*&order=created_at.desc&limit=200"),
+
+    // ── Admin panel (web) ──
+    adminUsers: () => select("profiles?select=id,username,role,created_at&order=created_at.desc&limit=1000"),
+
+    adminRuns: () =>
+      select("story_runs?select=id,story_id,status,current_page,progress,created_at&order=created_at.desc&limit=100"),
+
+    adminResetPassword: (userId, password) =>
+      call(`${SUPA_URL}/functions/v1/nixstory-admin/reset-password`, {
+        method: "POST",
+        headers: fnHeaders(token),
+        body: JSON.stringify({ user_id: userId, password }),
+      }),
+
+    adminDeleteUser: (userId) =>
+      call(`${SUPA_URL}/functions/v1/nixstory-admin/delete-user`, {
+        method: "POST",
+        headers: fnHeaders(token),
+        body: JSON.stringify({ user_id: userId }),
+      }),
   };
 }

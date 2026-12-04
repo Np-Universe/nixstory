@@ -38,11 +38,11 @@ export function RunProvider({ session, children }) {
 
   // Mulai generasi bab. Caller menangani error (dilempar).
   const start = useCallback(
-    async (story, { mode = "next", pageNo = null, direction = null, landAt = null } = {}) => {
+    async (story, { mode = "next", pageNo = null, direction = null, landAt = null, selection = null, content = null } = {}) => {
       // Satu generasi per akun: status hanya punya satu slot.
       if (active) throw new Error("Tunggu bab yang sedang ditulis selesai dulu.");
       const runId = crypto.randomUUID();
-      await api.startRun(story, { uuid: runId, mode, pageNo, direction });
+      await api.startRun(story, { uuid: runId, mode, pageNo, direction, selection, content });
       setRun(null);
       setNotice(null);
       setActiveRun({ runId, storyId: story.id, title: story.title, pageNo: landAt ?? pageNo ?? 1 });
